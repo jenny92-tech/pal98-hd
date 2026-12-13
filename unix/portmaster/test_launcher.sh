@@ -11,6 +11,9 @@ export TEST_ROOT="$root"
 cat > "$root/sdlpal-direct" <<'STUB'
 #!/bin/bash
 set -eu
+if [[ -n ${EXPECT_LIBS:-} ]]; then
+    [[ $LD_LIBRARY_PATH == "$TEST_ROOT/lib:$EXPECT_LIBS" ]]
+fi
 if [[ $PWD == "$TEST_ROOT/data/game" ]]; then
     [[ -z ${PAL98PAK:-} && -z ${PAL_DIRECT_PAK:-} ]]
     touch loose
@@ -27,6 +30,14 @@ grep -q 'pal98hd_linux/data' "$root/直读.log"
 touch "$root/data/原始 包.PAL98PAK"
 "$entry"
 test -f "$root/data/direct-save/ready"
+# Fixture for the NUL-separated device tree on non-ARM CI hosts.
+sed 's|/proc/device-tree/compatible|./compatible|g' "$entry" > "$tmp/fixture.sh"
+shim=/mnt/SDCARD/System/lib:/usr/trimui/lib
+printf 'board\0allwinner,a523\0' > "$root/compatible"
+PAL_PORT_DIR="$root" LD_LIBRARY_PATH="$shim" EXPECT_LIBS=/usr/lib:/lib bash "$tmp/fixture.sh"
+PAL_PORT_DIR="$root" LD_LIBRARY_PATH=/custom EXPECT_LIBS=/custom bash "$tmp/fixture.sh"
+printf 'allwinner,a5230\0' > "$root/compatible"
+PAL_PORT_DIR="$root" LD_LIBRARY_PATH="$shim" EXPECT_LIBS="$shim" bash "$tmp/fixture.sh"
 echo '# user' >> "$root/data/direct-save/sdlpal.cfg"
 "$entry"
 grep -q '# user' "$root/data/direct-save/sdlpal.cfg"

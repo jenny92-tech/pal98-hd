@@ -5,6 +5,12 @@ root="${PAL_PORT_DIR:-$ports/pal98hd_linux}"
 cd "$root"
 exec 9>运行锁
 flock -n 9 || exit 1
+# TrimUI A523 prepends SD-card EGL/DRM shims that crash native SDL3.
+# Use the firmware Mali stack only when that path is actually inherited.
+if [[ ":${LD_LIBRARY_PATH:-}:" == *:/mnt/SDCARD/System/lib:* && -r /proc/device-tree/compatible ]] &&
+   tr '\0' '\n' < /proc/device-tree/compatible | grep -Fxq 'allwinner,a523'; then
+    LD_LIBRARY_PATH=/usr/lib:/lib
+fi
 export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 unset PAL98PAK PAL_DIRECT_PAK
 shopt -s nullglob nocaseglob
