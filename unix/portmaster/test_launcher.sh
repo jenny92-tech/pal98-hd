@@ -1,0 +1,39 @@
+#!/bin/bash
+set -eu
+src=$(cd "$(dirname "$0")" && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+root="$tmp/ports with spaces/pal98hd_linux"
+mkdir -p "$root/data"
+entry="$root/../仙剑98重置版.sh"
+cp "$src/仙剑98重置版.sh" "$entry"
+export TEST_ROOT="$root"
+cat > "$root/sdlpal-direct" <<'STUB'
+#!/bin/bash
+set -eu
+if [[ $PWD == "$TEST_ROOT/data/game" ]]; then
+    [[ -z ${PAL98PAK:-} && -z ${PAL_DIRECT_PAK:-} ]]
+    touch loose
+    exit
+fi
+[[ "$PWD" == "$TEST_ROOT/data/direct-save" ]]
+[[ "$PAL98PAK" == "$TEST_ROOT/data/原始 包.PAL98PAK" ]]
+[[ -f "$PAL98PAK" && -f sdlpal.cfg && ! -e pak ]]
+touch ready
+STUB
+chmod +x "$root/sdlpal-direct"
+if "$entry"; then exit 1; fi
+grep -q 'pal98hd_linux/data' "$root/直读.log"
+touch "$root/data/原始 包.PAL98PAK"
+"$entry"
+test -f "$root/data/direct-save/ready"
+echo '# user' >> "$root/data/direct-save/sdlpal.cfg"
+"$entry"
+grep -q '# user' "$root/data/direct-save/sdlpal.cfg"
+touch "$root/data/second.pal98pak"
+if "$entry"; then exit 1; fi
+mkdir -p "$root/data/game/hd2d"
+touch "$root/data/game/sss.mkf" "$root/data/game/hd2d/glyphs.tsv"
+PAL98PAK=stale PAL_DIRECT_PAK=stale "$entry"
+test -f "$root/data/game/loose"
+echo "PortMaster launcher OK"

@@ -1,0 +1,41 @@
+#!/bin/bash
+set -eu
+ports=$(cd "$(dirname "$0")" && pwd)
+root="$ports/pal98hd_linux"
+cd "$root"
+exec 9>运行锁
+flock -n 9 || exit 1
+export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+unset PAL98PAK PAL_DIRECT_PAK
+if [[ -f data/game/sss.mkf && -f data/game/hd2d/glyphs.tsv ]]; then
+    cd data/game
+    exec "$root/sdlpal-direct" >> "$root/直读.log" 2>&1
+fi
+shopt -s nullglob nocaseglob
+files=("$root"/data/*.pal98pak)
+if [[ ${#files[@]} != 1 || ! -f "${files[0]}" ]]; then
+    echo '请在 ports/pal98hd_linux/data/ 放入一份原始 .pal98pak，并保留原包。' | tee -a 直读.log >&2
+    exit 1
+fi
+mkdir -p data/direct-save
+cd data/direct-save
+export PAL98PAK="${files[0]}"
+if [[ ! -e sdlpal.cfg ]]; then
+    # Keep save files and logs off the read-only package.
+    cat > sdlpal.cfg.tmp <<'CFG'
+MessageFileName=pal98_chs.msg
+LogFileName=sdlpal.log
+LogLevel=1
+CD=OGG
+Music=RIX
+EnableGPU=1
+KeepAspectRatio=1
+FullScreen=1
+LaunchSetting=0
+GamePath=./pak/game/
+SavePath=./
+CFG
+    mv sdlpal.cfg.tmp sdlpal.cfg
+fi
+export PAL_DIRECT_PAK=./pak/hd2d_pack
+exec "$root/sdlpal-direct" >> "$root/直读.log" 2>&1

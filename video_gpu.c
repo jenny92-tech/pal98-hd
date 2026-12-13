@@ -224,6 +224,9 @@ static SDL_GPUTexture *VIDEO_GPU_CreateTexture(SDL_GPUTextureFormat format, SDL_
    Uint32 uiWidth, Uint32 uiHeight);
 
 #include "video_gpu_hd_shaders.h"
+#ifdef PAL_UNIX_GLES
+#include "unix/gles/gles.inc"
+#endif
 #include "video_gpu_hd.inc"
 
 static SDL_GPUCommandBuffer *
@@ -3129,6 +3132,11 @@ VIDEO_GPU_Present(
       if (VIDEO_GPU_HDUpdateGBuf())
       {
          VIDEO_GPU_HDFillLightParams(&params);
+#ifdef PAL_UNIX_GLES
+         // On handheld GPUs these two multi-tap passes dominate map rendering.
+         // Disable depth blur and bloom while retaining the scene light sources.
+         params.focus[1] = params.focus[2] = 0.0f;
+#endif
       }
       params.ui = VIDEO_HDUI_Upload();
       params.safe[0] = (float)(g_iSafeX * sc);
@@ -3513,6 +3521,9 @@ VIDEO_GPU_Init(
    SDL_GPUBufferCreateInfo         buffer;
    const char                     *pszVerify = SDL_getenv("SDLPAL_GPU_VERIFY");
 
+#ifdef PAL_UNIX_GLES
+   gGPU.pDevice = esInit();
+#else
 #if defined(_DEBUG) || defined(DEBUG)
    const bool fDebug = true;
 #else
@@ -3537,6 +3548,7 @@ VIDEO_GPU_Init(
       gGPU.pDevice = SDL_CreateGPUDeviceWithProperties(props);
       SDL_DestroyProperties(props);
    }
+#endif
    if (gGPU.pDevice == NULL)
    {
       UTIL_LogOutput(LOGLEVEL_WARNING, "SDL_GPU is not available: %s\n", SDL_GetError());
@@ -3924,6 +3936,10 @@ VIDEO_GPU_SetOverlay(
    SDL_DestroySurface(pRGBA);
 }
 
+#ifdef PAL_PAK_MOVIES
+#include "unix/gles/movie.h"
+#endif
+
 static SDL_Surface *
 VIDEO_HD_LoadRGBA(
    const char *pszPath
@@ -3958,7 +3974,12 @@ VIDEO_HD_AVIFrame(
    for (p = pszAvi; *p; p++) if (*p == '/' || *p == '\\') b = p + 1;
    for (p = b; *p && *p != '.' && n < (int)sizeof(name) - 1; p++) name[n++] = (char)SDL_tolower((unsigned char)*p);
    name[n] = '\0';
-   pFrame = VIDEO_HD_LoadRGBA(PAL_va(0, "%s/avi/%s/%04d.jpg", gHD.szArt, name, iFrame));
+#ifdef PAL_PAK_MOVIES
+   if (SDL_getenv("PAL_DIRECT_PAK"))
+      pFrame = PAL_MovieFrame(PAL_va(0, "%s/avi/%s/frames.mp4", gHD.szArt, name), iFrame);
+   else
+#endif
+      pFrame = VIDEO_HD_LoadRGBA(PAL_va(0, "%s/avi/%s/%04d.jpg", gHD.szArt, name, iFrame));
    if (pFrame == NULL) return NULL;
    W = pFrame->w; H = pFrame->h;
    cw = W; ch = W * g_iCanvasH / g_iCanvasW;
@@ -4002,7 +4023,12 @@ VIDEO_HD_RNGFrame(
    if (gpGlobals->fNightPalette) return FALSE;
    pEntry = VIDEO_GPU_FindSurface(pSurface);
    if (pEntry == NULL || pEntry->pHD == NULL) return FALSE;
-   pFrame = VIDEO_HD_LoadRGBA(PAL_va(0, "%s/rng/%04d/%04d.jpg", gHD.szArt, iNum, iFrame));
+#ifdef PAL_PAK_MOVIES
+   if (SDL_getenv("PAL_DIRECT_PAK"))
+      pFrame = PAL_MovieFrame(PAL_va(0, "%s/rng/%04d/frames.mp4", gHD.szArt, iNum), iFrame);
+   else
+#endif
+      pFrame = VIDEO_HD_LoadRGBA(PAL_va(0, "%s/rng/%04d/%04d.jpg", gHD.szArt, iNum, iFrame));
    if (pFrame == NULL) return FALSE;
    FW = PARTIAL_WIDTH * s; FH = PARTIAL_HEIGHT * s;
    //

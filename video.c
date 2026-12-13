@@ -505,9 +505,33 @@ VIDEO_Startup(
    //
    if (gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen)
    {
+#ifdef PAL_UNIX_GLES
+      // Query again on each launch: the handheld may now be docked.
+      const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+      if (mode && mode->w > 0 && mode->h > 0)
+      {
+         gConfig.dwScreenWidth = mode->w;
+         gConfig.dwScreenHeight = mode->h;
+         gConfig.fFullScreen = TRUE;
+         UTIL_LogOutput(LOGLEVEL_WARNING, "[GLES] display %dx%d\n", mode->w, mode->h);
+      }
+#endif
       VIDEO_ChooseCanvas();
    }
+#ifdef PAL_UNIX_GLES
+   // A GLES context requires its window before creating pipelines and textures.
+   if (!gpWindow && gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen)
+   {
+      SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+      SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+      SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+      gpWindow = SDL_CreateWindow("Pal", gConfig.dwScreenWidth, gConfig.dwScreenHeight,
+                                  PAL_VIDEO_INIT_FLAGS | SDL_WINDOW_OPENGL);
+   }
+   gfUseGPU = gpWindow && gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen && VIDEO_GPU_Init();
+#else
    gfUseGPU = gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen && VIDEO_GPU_Init();
+#endif
    if (!gfUseGPU)
    {
       VIDEO_ResetCanvas();

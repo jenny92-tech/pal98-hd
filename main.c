@@ -496,6 +496,11 @@ main(
 --*/
 {
 #if !defined( __EMSCRIPTEN__ ) && !defined(__WINRT__) && !defined(__N3DS__)
+#ifdef PAL_PAK_MOVIES
+   extern int PAL_OpenPak(const char *);
+   const char *pak = getenv("PAL98PAK");
+   if (pak && PAL_OpenPak(pak) != 0) return 1;
+#endif
    memset(gExecutablePath,0,PAL_MAX_PATH);
    strncpy(gExecutablePath, argv[0], PAL_MAX_PATH);
 #endif
