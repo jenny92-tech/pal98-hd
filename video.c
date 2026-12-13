@@ -20,6 +20,9 @@
 //
 #include <float.h>
 #include "main.h"
+#ifdef PAL_UNIX_GLES
+#include "unix/gles/handheld.h"
+#endif
 
 // Screen buffer
 SDL_Surface              *gpScreen           = NULL;
@@ -513,14 +516,15 @@ VIDEO_Startup(
          gConfig.dwScreenWidth = mode->w;
          gConfig.dwScreenHeight = mode->h;
          gConfig.fFullScreen = TRUE;
-         UTIL_LogOutput(LOGLEVEL_WARNING, "[GLES] display %dx%d\n", mode->w, mode->h);
+         UTIL_LogOutput(LOGLEVEL_WARNING, "[Handheld] display %dx%d\n", mode->w, mode->h);
       }
 #endif
       VIDEO_ChooseCanvas();
    }
 #ifdef PAL_UNIX_GLES
    // A GLES context requires its window before creating pipelines and textures.
-   if (!gpWindow && gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen)
+   const bool useVulkan = PAL_UseVulkan();
+   if (!useVulkan && !gpWindow && gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen)
    {
       SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
       SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
@@ -528,7 +532,7 @@ VIDEO_Startup(
       gpWindow = SDL_CreateWindow("Pal", gConfig.dwScreenWidth, gConfig.dwScreenHeight,
                                   PAL_VIDEO_INIT_FLAGS | SDL_WINDOW_OPENGL);
    }
-   gfUseGPU = gpWindow && gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen && VIDEO_GPU_Init();
+   gfUseGPU = (gpWindow || useVulkan) && gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen && VIDEO_GPU_Init();
 #else
    gfUseGPU = gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen && VIDEO_GPU_Init();
 #endif
@@ -593,6 +597,11 @@ VIDEO_Startup(
    }
    if (!gfUseGPU)
    {
+#ifdef PAL_UNIX_GLES
+      // A launcher may retry GLES only before gameplay starts.
+      if (useVulkan && gConfig.fEnableGPU && !gConfig.fEnableGLSL && bScaleScreen)
+         return PAL_RENDERER_UNAVAILABLE;
+#endif
       VIDEO_ResetCanvas();
    }
 
@@ -613,7 +622,7 @@ VIDEO_Startup(
          if (fp) { fputs("shown\n", fp); fclose(fp); }
          SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "仙剑98高清",
 #ifdef PAL_UNIX_GLES
-            "掌机未能启用高清画面（OpenGL ES 3.0），已自动改用原版画面，存档不受影响。\n\n"
+            "掌机未能启用高清画面，已自动改用原版画面，存档不受影响。\n\n"
 #else
             "你的手机不支持高清画面需要的图形功能（Vulkan），已自动改用原版画面，游戏可以正常玩，存档不受影响。\n\n"
 #endif

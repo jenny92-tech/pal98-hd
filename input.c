@@ -20,6 +20,9 @@
 //
 
 #include "main.h"
+#ifdef PAL_UNIX_GLES
+#include "unix/gles/handheld.h"
+#endif
 #include <math.h>
 
 volatile PALINPUTSTATE   g_InputState;
@@ -753,7 +756,13 @@ PAL_JoystickEventFilter(
       //
       // Pressed the joystick button
       //
-      switch (lpEvent->jbutton.button & 1)
+   {
+      unsigned button = lpEvent->jbutton.button;
+#ifdef PAL_UNIX_GLES
+      button = PAL_HandheldButton(button, PAL_HandheldOption("PAL_SWAP_AB", "1"),
+                                  PAL_HandheldOption("PAL_SWAP_XY", "1"));
+#endif
+      switch (button & 1)
       {
       case 0:
          g_InputState.dwKeyPress |= kKeyMenu;
@@ -764,6 +773,7 @@ PAL_JoystickEventFilter(
          break;
       }
       break;
+   }
    }
 #endif
 }

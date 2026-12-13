@@ -115,7 +115,7 @@ endif
 check-gles: gles/test-gles
 	./gles/test-gles
 
-gles/test-gles: gles/test.c gles/gles.inc gles/sources.inc ../video_gpu_shaders.h ../video_gpu_hd_shaders.h
+gles/test-gles: gles/test.c gles/handheld.h gles/gles.inc gles/sources.inc ../video_gpu_shaders.h ../video_gpu_hd_shaders.h
 	$(CC) $(CFLAGS) -UNDEBUG $< -o $@ $(LDFLAGS)
 endif
 

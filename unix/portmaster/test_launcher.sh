@@ -5,7 +5,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 root="$tmp/ports with spaces/pal98hd_linux"
 mkdir -p "$root/data"
-entry="$root/../仙剑98重置版.sh"
+entry="$tmp/ports with spaces/仙剑98重置版.sh"
 cp "$src/仙剑98重置版.sh" "$entry"
 export TEST_ROOT="$root"
 cat > "$root/sdlpal-direct" <<'STUB'
@@ -41,4 +41,9 @@ test ! -e "$root/data/game/loose"
 touch "$root/data/game/sdlpal.cfg" "$root/data/game/"{data,fbp,mgo,ball,f,fire,rgm,abc,map}.mkf
 PAL98PAK=stale PAL_DIRECT_PAK=stale "$entry"
 test -f "$root/data/game/loose"
+mv "$root" "$tmp/alternate port"
+export TEST_ROOT="$tmp/alternate port"
+rm "$TEST_ROOT/data/game/loose"
+PAL_PORT_DIR="$TEST_ROOT" "$entry"
+test -f "$TEST_ROOT/data/game/loose"
 echo "PortMaster launcher OK"

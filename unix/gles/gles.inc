@@ -362,93 +362,91 @@ static void esBlit(const SDL_GPUBlitInfo *b)
                      b->filter == SDL_GPU_FILTER_LINEAR ? GL_LINEAR : GL_NEAREST);
 }
 
-// Local translation only. No SDL symbols are replaced outside this compilation unit.
-#define SDL_GetGPUDeviceDriver(d) "GLES 3.0"
-#define SDL_GetGPUShaderFormats(d) SDL_GPU_SHADERFORMAT_SPIRV
-#define SDL_DestroyGPUDevice(d) esDestroy()
-#define SDL_ClaimWindowForGPUDevice(d, w) (SDL_GL_GetCurrentWindow() == (w))
-#define SDL_ReleaseWindowFromGPUDevice(d, w) ((void)0)
-#define SDL_GetGPUSwapchainTextureFormat(d, w) SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM
-#define SDL_WaitAndAcquireGPUSwapchainTexture(c, w, t, x, y) esAcquire(w, t, x, y)
-#define SDL_AcquireGPUCommandBuffer(d) ((SDL_GPUCommandBuffer *)&es)
-#define SDL_SubmitGPUCommandBuffer(c) esSubmit()
-#define SDL_CancelGPUCommandBuffer(c) ((void)0)
-#define SDL_SubmitGPUCommandBufferAndAcquireFence(c) (esSubmit() ? (SDL_GPUFence *)&es : NULL)
-#define SDL_WaitForGPUFences(...) glFinish()
-#define SDL_WaitForGPUIdle(d) glFinish()
-#define SDL_ReleaseGPUFence(d, f) ((void)0)
-#define SDL_CreateGPUShader(d, i) esShader(i)
-#define SDL_CreateGPUGraphicsPipeline(d, i) esPipeline(i)
-#define SDL_CreateGPUTexture(d, i) esTexture((i)->width, (i)->height, (i)->format)
-#define SDL_CreateGPUSampler(d, i) esSampler((i)->min_filter)
-#define SDL_CreateGPUTransferBuffer(d, i) ((SDL_GPUTransferBuffer *)SDL_malloc((i)->size))
-#define SDL_CreateGPUBuffer(d, i) esBuffer((i)->size)
-#define SDL_ReleaseGPUTexture(d, t) esFreeTexture(t)
-#define SDL_ReleaseGPUTransferBuffer(d, t) SDL_free(t)
-#define SDL_ReleaseGPUBuffer(d, b)                                                                 \
-   do                                                                                              \
-   {                                                                                               \
-      if (b)                                                                                       \
-      {                                                                                            \
-         glDeleteBuffers(1, &(b)->id);                                                             \
-         SDL_free(b);                                                                              \
-      }                                                                                            \
-   } while (0)
-#define SDL_ReleaseGPUShader(d, s)                                                                 \
-   do                                                                                              \
-   {                                                                                               \
-      if (s)                                                                                       \
-      {                                                                                            \
-         glDeleteShader((s)->id);                                                                  \
-         SDL_free(s);                                                                              \
-      }                                                                                            \
-   } while (0)
-#define SDL_ReleaseGPUGraphicsPipeline(d, p)                                                       \
-   do                                                                                              \
-   {                                                                                               \
-      if (p)                                                                                       \
-      {                                                                                            \
-         glDeleteProgram((p)->id);                                                                 \
-         SDL_free(p);                                                                              \
-      }                                                                                            \
-   } while (0)
-#define SDL_ReleaseGPUSampler(d, s)                                                                \
-   do                                                                                              \
-   {                                                                                               \
-      if (s)                                                                                       \
-      {                                                                                            \
-         glDeleteSamplers(1, &(s)->id);                                                            \
-         SDL_free(s);                                                                              \
-      }                                                                                            \
-   } while (0)
-#define SDL_MapGPUTransferBuffer(d, t, c) ((void *)(t))
-#define SDL_UnmapGPUTransferBuffer(d, t) ((void)0)
-#define SDL_BeginGPUCopyPass(c) ((SDL_GPUCopyPass *)(c))
-#define SDL_EndGPUCopyPass(c) ((void)(c))
-#define SDL_UploadToGPUTexture(c, s, d, b) esUpload(s, d)
-#define SDL_DownloadFromGPUTexture(c, s, d) esDownload(s, d)
-#define SDL_CopyGPUTextureToTexture(c, s, d, w, h, z, b) esCopy(s, d, w, h)
-#define SDL_UploadToGPUBuffer(c, s, d, b)                                                          \
-   do                                                                                              \
-   {                                                                                               \
-      glBindBuffer(GL_ARRAY_BUFFER, (d)->buffer->id);                                              \
-      glBufferSubData(GL_ARRAY_BUFFER, (d)->offset, (d)->size,                                     \
-                      (Uint8 *)(s)->transfer_buffer + (s)->offset);                                \
-   } while (0)
-#define SDL_BeginGPURenderPass(c, t, n, d) ((void)(c), esBegin(t))
-#define SDL_EndGPURenderPass(p) ((void)(p))
-#define SDL_BindGPUGraphicsPipeline(p, g) esBind(g)
-#define SDL_BindGPUFragmentSamplers(p, i, s, n) esSamplers(i, s, n)
-#define SDL_BindGPUVertexBuffers(p, i, b, n) esVertices(b)
-#define SDL_PushGPUFragmentUniformData(c, i, d, n) esUniform(1, d, n)
-#define SDL_PushGPUVertexUniformData(c, i, d, n) esUniform(0, d, n)
-#define SDL_SetGPUViewport(p, v) glViewport((v)->x, (v)->y, (v)->w, (v)->h)
-#define SDL_SetGPUScissor(p, r)                                                                    \
-   do                                                                                              \
-   {                                                                                               \
-      glEnable(GL_SCISSOR_TEST);                                                                   \
-      glScissor((r)->x, (r)->y, (r)->w, (r)->h);                                                   \
-   } while (0)
-#define SDL_DrawGPUPrimitives(p, n, count, f, i)                                                   \
-   glDrawArraysInstanced((n) == 4 ? GL_TRIANGLE_STRIP : GL_TRIANGLES, f, n, count)
-#define SDL_BlitGPUTexture(c, b) esBlit(b)
+static void esReleaseGPUBuffer(SDL_GPUBuffer *b)
+{
+   if (!b) return;
+   glDeleteBuffers(1, &b->id);
+   SDL_free(b);
+}
+
+static void esReleaseGPUShader(SDL_GPUShader *s)
+{
+   if (!s) return;
+   glDeleteShader(s->id);
+   SDL_free(s);
+}
+
+static void esReleaseGPUGraphicsPipeline(SDL_GPUGraphicsPipeline *p)
+{
+   if (!p) return;
+   glDeleteProgram(p->id);
+   SDL_free(p);
+}
+
+static void esReleaseGPUSampler(SDL_GPUSampler *s)
+{
+   if (!s) return;
+   glDeleteSamplers(1, &s->id);
+   SDL_free(s);
+}
+
+static void esUploadToGPUBuffer(const SDL_GPUTransferBufferLocation *s, const SDL_GPUBufferRegion *d)
+{
+   glBindBuffer(GL_ARRAY_BUFFER, d->buffer->id);
+   glBufferSubData(GL_ARRAY_BUFFER, d->offset, d->size, (Uint8 *)s->transfer_buffer + s->offset);
+}
+
+static void esSetGPUScissor(const SDL_Rect *r)
+{
+   glEnable(GL_SCISSOR_TEST);
+   glScissor(r->x, r->y, r->w, r->h);
+}
+
+// A live ES context owns every handle until esDestroy. Otherwise pass the
+// original call and opaque handles through to SDL GPU (Vulkan).
+#define GPU_ROUTE(native, local) (es.ctx ? (local) : (native))
+#define SDL_GetGPUDeviceDriver(d) GPU_ROUTE(SDL_GetGPUDeviceDriver(d), "GLES 3.0")
+#define SDL_GetGPUShaderFormats(d) GPU_ROUTE(SDL_GetGPUShaderFormats(d), SDL_GPU_SHADERFORMAT_SPIRV)
+#define SDL_DestroyGPUDevice(d) GPU_ROUTE(SDL_DestroyGPUDevice(d), esDestroy())
+#define SDL_ClaimWindowForGPUDevice(d, w) GPU_ROUTE(SDL_ClaimWindowForGPUDevice(d, w), (SDL_GL_GetCurrentWindow() == (w)))
+#define SDL_ReleaseWindowFromGPUDevice(d, w) GPU_ROUTE(SDL_ReleaseWindowFromGPUDevice(d, w), ((void)0))
+#define SDL_GetGPUSwapchainTextureFormat(d, w) GPU_ROUTE(SDL_GetGPUSwapchainTextureFormat(d, w), SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM)
+#define SDL_WaitAndAcquireGPUSwapchainTexture(c, w, t, x, y) GPU_ROUTE(SDL_WaitAndAcquireGPUSwapchainTexture(c, w, t, x, y), esAcquire(w, t, x, y))
+#define SDL_AcquireGPUCommandBuffer(d) GPU_ROUTE(SDL_AcquireGPUCommandBuffer(d), ((SDL_GPUCommandBuffer *)&es))
+#define SDL_SubmitGPUCommandBuffer(c) GPU_ROUTE(SDL_SubmitGPUCommandBuffer(c), esSubmit())
+#define SDL_CancelGPUCommandBuffer(c) GPU_ROUTE((void)SDL_CancelGPUCommandBuffer(c), ((void)0))
+#define SDL_SubmitGPUCommandBufferAndAcquireFence(c) GPU_ROUTE(SDL_SubmitGPUCommandBufferAndAcquireFence(c), (esSubmit() ? (SDL_GPUFence *)&es : NULL))
+#define SDL_WaitForGPUFences(...) GPU_ROUTE((void)SDL_WaitForGPUFences(__VA_ARGS__), glFinish())
+#define SDL_WaitForGPUIdle(d) GPU_ROUTE((void)SDL_WaitForGPUIdle(d), glFinish())
+#define SDL_ReleaseGPUFence(d, f) GPU_ROUTE(SDL_ReleaseGPUFence(d, f), ((void)0))
+#define SDL_CreateGPUShader(d, i) GPU_ROUTE(SDL_CreateGPUShader(d, i), esShader(i))
+#define SDL_CreateGPUGraphicsPipeline(d, i) GPU_ROUTE(SDL_CreateGPUGraphicsPipeline(d, i), esPipeline(i))
+#define SDL_CreateGPUTexture(d, i) GPU_ROUTE(SDL_CreateGPUTexture(d, i), esTexture((i)->width, (i)->height, (i)->format))
+#define SDL_CreateGPUSampler(d, i) GPU_ROUTE(SDL_CreateGPUSampler(d, i), esSampler((i)->min_filter))
+#define SDL_CreateGPUTransferBuffer(d, i) GPU_ROUTE(SDL_CreateGPUTransferBuffer(d, i), ((SDL_GPUTransferBuffer *)SDL_malloc((i)->size)))
+#define SDL_CreateGPUBuffer(d, i) GPU_ROUTE(SDL_CreateGPUBuffer(d, i), esBuffer((i)->size))
+#define SDL_ReleaseGPUTexture(d, t) GPU_ROUTE(SDL_ReleaseGPUTexture(d, t), esFreeTexture(t))
+#define SDL_ReleaseGPUTransferBuffer(d, t) GPU_ROUTE(SDL_ReleaseGPUTransferBuffer(d, t), SDL_free(t))
+#define SDL_ReleaseGPUBuffer(d, b) GPU_ROUTE(SDL_ReleaseGPUBuffer(d, b), esReleaseGPUBuffer(b))
+#define SDL_ReleaseGPUShader(d, s) GPU_ROUTE(SDL_ReleaseGPUShader(d, s), esReleaseGPUShader(s))
+#define SDL_ReleaseGPUGraphicsPipeline(d, p) GPU_ROUTE(SDL_ReleaseGPUGraphicsPipeline(d, p), esReleaseGPUGraphicsPipeline(p))
+#define SDL_ReleaseGPUSampler(d, s) GPU_ROUTE(SDL_ReleaseGPUSampler(d, s), esReleaseGPUSampler(s))
+#define SDL_MapGPUTransferBuffer(d, t, c) GPU_ROUTE(SDL_MapGPUTransferBuffer(d, t, c), ((void *)(t)))
+#define SDL_UnmapGPUTransferBuffer(d, t) GPU_ROUTE(SDL_UnmapGPUTransferBuffer(d, t), ((void)0))
+#define SDL_BeginGPUCopyPass(c) GPU_ROUTE(SDL_BeginGPUCopyPass(c), ((SDL_GPUCopyPass *)(c)))
+#define SDL_EndGPUCopyPass(c) GPU_ROUTE(SDL_EndGPUCopyPass(c), ((void)(c)))
+#define SDL_UploadToGPUTexture(c, s, d, b) GPU_ROUTE(SDL_UploadToGPUTexture(c, s, d, b), esUpload(s, d))
+#define SDL_DownloadFromGPUTexture(c, s, d) GPU_ROUTE(SDL_DownloadFromGPUTexture(c, s, d), esDownload(s, d))
+#define SDL_CopyGPUTextureToTexture(c, s, d, w, h, z, b) GPU_ROUTE(SDL_CopyGPUTextureToTexture(c, s, d, w, h, z, b), esCopy(s, d, w, h))
+#define SDL_UploadToGPUBuffer(c, s, d, b) GPU_ROUTE(SDL_UploadToGPUBuffer(c, s, d, b), esUploadToGPUBuffer(s, d))
+#define SDL_BeginGPURenderPass(c, t, n, d) GPU_ROUTE(SDL_BeginGPURenderPass(c, t, n, d), ((void)(c), esBegin(t)))
+#define SDL_EndGPURenderPass(p) GPU_ROUTE(SDL_EndGPURenderPass(p), ((void)(p)))
+#define SDL_BindGPUGraphicsPipeline(p, g) GPU_ROUTE(SDL_BindGPUGraphicsPipeline(p, g), esBind(g))
+#define SDL_BindGPUFragmentSamplers(p, i, s, n) GPU_ROUTE(SDL_BindGPUFragmentSamplers(p, i, s, n), esSamplers(i, s, n))
+#define SDL_BindGPUVertexBuffers(p, i, b, n) GPU_ROUTE(SDL_BindGPUVertexBuffers(p, i, b, n), esVertices(b))
+#define SDL_PushGPUFragmentUniformData(c, i, d, n) GPU_ROUTE(SDL_PushGPUFragmentUniformData(c, i, d, n), esUniform(1, d, n))
+#define SDL_PushGPUVertexUniformData(c, i, d, n) GPU_ROUTE(SDL_PushGPUVertexUniformData(c, i, d, n), esUniform(0, d, n))
+#define SDL_SetGPUViewport(p, v) GPU_ROUTE(SDL_SetGPUViewport(p, v), glViewport((v)->x, (v)->y, (v)->w, (v)->h))
+#define SDL_SetGPUScissor(p, r) GPU_ROUTE(SDL_SetGPUScissor(p, r), esSetGPUScissor(r))
+#define SDL_DrawGPUPrimitives(p, n, count, f, i) GPU_ROUTE(SDL_DrawGPUPrimitives(p, n, count, f, i), glDrawArraysInstanced((n) == 4 ? GL_TRIANGLE_STRIP : GL_TRIANGLES, f, n, count))
+#define SDL_BlitGPUTexture(c, b) GPU_ROUTE(SDL_BlitGPUTexture(c, b), esBlit(b))

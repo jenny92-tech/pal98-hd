@@ -6,6 +6,7 @@
 #include "../../video_gpu_hd_shaders.h"
 #include "../../video_gpu_shaders.h"
 #include "gles.inc"
+#include "handheld.h"
 SDL_Window *gpWindow;
 
 static SDL_GPUShader *compile(const unsigned char *code, bool vertex)
@@ -45,6 +46,14 @@ static void testVideoBlit(void)
 
 int main(void)
 {
+   for (unsigned flags = 0; flags < 4; flags++)
+      for (unsigned button = 0; button < 256; button++)
+      {
+         unsigned expected = button;
+         if ((button <= 1 && (flags & 1)) || ((button == 2 || button == 3) && (flags & 2)))
+            expected ^= 1;
+         assert(PAL_HandheldButton(button, flags & 1, flags & 2) == expected);
+      }
    assert(SDL_Init(SDL_INIT_VIDEO));
    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);

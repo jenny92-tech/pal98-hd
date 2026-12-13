@@ -1,7 +1,7 @@
 #!/bin/bash
 set -eu
 ports=$(cd "$(dirname "$0")" && pwd)
-root="$ports/pal98hd_linux"
+root="${PAL_PORT_DIR:-$ports/pal98hd_linux}"
 cd "$root"
 exec 9>运行锁
 flock -n 9 || exit 1

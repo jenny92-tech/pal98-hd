@@ -39,6 +39,9 @@
 //
 
 #include "main.h"
+#ifdef PAL_UNIX_GLES
+#include "unix/gles/handheld.h"
+#endif
 
 #if PAL_HAS_SDL_GPU
 
@@ -226,6 +229,7 @@ static SDL_GPUTexture *VIDEO_GPU_CreateTexture(SDL_GPUTextureFormat format, SDL_
 #include "video_gpu_hd_shaders.h"
 #ifdef PAL_UNIX_GLES
 #include "unix/gles/gles.inc"
+static bool fullLighting;
 #else
 #define PAL_FRAME_TEXTURE SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM
 #define PAL_FRAME_PIXELS SDL_PIXELFORMAT_BGRA32
@@ -3138,7 +3142,8 @@ VIDEO_GPU_Present(
 #ifdef PAL_UNIX_GLES
          // On handheld GPUs these two multi-tap passes dominate map rendering.
          // Disable depth blur and bloom while retaining the scene light sources.
-         params.focus[1] = params.focus[2] = 0.0f;
+         if (!fullLighting)
+            params.focus[1] = params.focus[2] = 0.0f;
 #endif
       }
       params.ui = VIDEO_HDUI_Upload();
@@ -3524,15 +3529,19 @@ VIDEO_GPU_Init(
    SDL_GPUBufferCreateInfo         buffer;
    const char                     *pszVerify = SDL_getenv("SDLPAL_GPU_VERIFY");
 
-#ifdef PAL_UNIX_GLES
-   gGPU.pDevice = esInit();
-#else
 #if defined(_DEBUG) || defined(DEBUG)
    const bool fDebug = true;
 #else
    const bool fDebug = false;
 #endif
 
+#ifdef PAL_UNIX_GLES
+   fullLighting = PAL_HandheldOption("SDLPAL_HD_QUALITY", "full");
+   UTIL_LogOutput(LOGLEVEL_DEBUG, "[Handheld] lighting=%s\n", fullLighting ? "full" : "fast");
+   if (!PAL_UseVulkan())
+      gGPU.pDevice = esInit();
+   else
+#endif
    //
    // 用不到的 Vulkan 可选功能不要求（2026-12-12 网友反馈部分安卓机没有高清、没有「画面设置」：
    // SDL 默认要求 clip distance / depth clamp / 间接绘制首实例 / 各向异性，缺一项就建不出设备，整个退回原版画面）。
@@ -3540,6 +3549,9 @@ VIDEO_GPU_Init(
    //
    {
       SDL_PropertiesID props = SDL_CreateProperties();
+#ifdef PAL_UNIX_GLES
+      SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "vulkan");
+#endif
       SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, fDebug);
       SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, (SHADER_FORMATS & SDL_GPU_SHADERFORMAT_SPIRV) != 0);
       SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, (SHADER_FORMATS & SDL_GPU_SHADERFORMAT_DXIL) != 0);
@@ -3551,7 +3563,6 @@ VIDEO_GPU_Init(
       gGPU.pDevice = SDL_CreateGPUDeviceWithProperties(props);
       SDL_DestroyProperties(props);
    }
-#endif
    if (gGPU.pDevice == NULL)
    {
       UTIL_LogOutput(LOGLEVEL_WARNING, "SDL_GPU is not available: %s\n", SDL_GetError());

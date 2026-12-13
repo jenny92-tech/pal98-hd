@@ -10,9 +10,10 @@ make -C unix GLES=1 USE_ALSA=0 check-gles
 
 Run unix/sdlpal-gles from the usual game directory with GPU rendering enabled
 and the legacy GLSL filter disabled. The default unix/sdlpal build still uses
-SDL GPU. This is a build choice, not a runtime backend selector.
+SDL GPU. The handheld executable also supports the SDL GPU Vulkan path with
+`PAL_RENDERER=vulkan`. GLES is the default.
 
-The adapter executes only the operations used by video_gpu.c on the window
+With GLES selected, the adapter executes only the operations used by video_gpu.c on the window
 thread. It shares the engine's HD logic and settings. shaders.py translates
 the current shader layout conventions, using the embedded SPIR-V array
 addresses as lookup keys. When shader layouts change, update the generator
