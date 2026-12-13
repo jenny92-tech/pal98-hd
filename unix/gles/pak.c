@@ -103,6 +103,9 @@ static int index_zip(unzFile zip, off64_t length)
 
 int PAL_OpenPak(const char *file)
 {
+    // glibc may seek buffered cookie streams after atexit handlers run
+    // (e.g. quit mid-RNG). Keep the successful index and fd for process life.
+    if (fd >= 0) return -1;
     struct stat64 st;
     fd = open64(file, O_RDONLY | O_CLOEXEC);
     if (fd >= 0 && !fstat64(fd, &st) && S_ISREG(st.st_mode)) {
@@ -114,7 +117,6 @@ int PAL_OpenPak(const char *file)
             unzClose(zip);
             if (!rc) {
                 fprintf(stderr, "PAL98PAK: %d stored files\n", count);
-                atexit(release);
                 return 0;
             }
         }

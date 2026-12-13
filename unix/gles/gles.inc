@@ -3,13 +3,16 @@
 // returning, so ring reuse needs no cycling or deferred fences.
 #include "sources.inc"
 #include <GLES3/gl3.h>
+// Framebuffer blits ignore sampler swizzles. Upload video in native RGBA
+// so nearest/linear blits and shader-based scaling see identical colors.
+#define PAL_FRAME_TEXTURE SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM
+#define PAL_FRAME_PIXELS SDL_PIXELFORMAT_RGBA32
 extern SDL_Window *gpWindow;
 struct SDL_GPUTexture
 {
    GLuint id;
    GLenum fmt;
    int w, h;
-   bool bgra;
 };
 struct SDL_GPUBuffer
 {
@@ -66,7 +69,6 @@ static SDL_GPUTexture *esTexture(int w, int h, SDL_GPUTextureFormat format)
    t->fmt = format == SDL_GPU_TEXTUREFORMAT_R8_UNORM     ? GL_RED
             : format == SDL_GPU_TEXTUREFORMAT_R8G8_UNORM ? GL_RG
                                                          : GL_RGBA;
-   t->bgra = format == SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
    glGenTextures(1, &t->id);
    glBindTexture(GL_TEXTURE_2D, t->id);
    glTexStorage2D(GL_TEXTURE_2D, 1,
@@ -74,11 +76,6 @@ static SDL_GPUTexture *esTexture(int w, int h, SDL_GPUTextureFormat format)
                   : t->fmt == GL_RG ? GL_RG8
                                     : GL_RGBA8,
                   w, h);
-   if (t->bgra)
-   {
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
-      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
-   }
    if (glGetError() != GL_NO_ERROR)
    {
       glDeleteTextures(1, &t->id);

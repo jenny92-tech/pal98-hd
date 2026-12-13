@@ -21,11 +21,11 @@ ports/
 
 原包须为未加密的 ZIP Store，包含 `pal98pak.json`、`game/` 和 `hd2d_pack/`。程序在内存中建立只读索引，按需读取资源，不挂载文件系统，不解包，也不写入逐帧 JPEG。视频使用 FFmpeg 库顺序解码，原游戏仍控制帧号、声音和跳过操作。播放时请勿移动原包。
 
-原包模式的存档、配置和游戏日志在 `data/direct-save/`。如已有完整的散文件目录（包括 `data/game/sss.mkf`、`sdlpal.cfg` 和 `hd2d/glyphs.tsv`），脚本优先在该目录启动，保留其原有存档和配置。两种模式之间不自动迁移存档。启动失败请先看 `pal98hd_linux/直读.log`。
+原包模式的存档、配置和游戏日志在 `data/direct-save/`。如已有完整的散文件目录（包括 `data/game/sss.mkf` 等必需的 MKF 文件、`sdlpal.cfg` 和 `hd2d/glyphs.tsv`），脚本优先在该目录启动，保留其原有存档和配置。两种模式之间不自动迁移存档。启动失败请先看 `pal98hd_linux/直读.log`。
 
 ## 构建与验证
 
-目标环境为 Linux、glibc、Bash、flock 和 GLES 3.0。构建机需要 GNU Make、GCC/G++、GNU ld、pkg-config、Python 3。目标开发库包括 SDL3、GLESv2、libavif、libwebp、minizip、zlib 及 FFmpeg 的 libavformat、libavcodec、libavutil、libswscale（MOV 解复用、HEVC 解码）。无需 ffmpeg 可执行文件或 FUSE。
+目标环境为 Linux、glibc、Bash、flock 和 GLES 3.0。构建机需要 GNU Make、GCC/G++、GNU binutils（ld、readelf、strip）、pkg-config、Python 3。目标开发库包括 SDL3、GLESv2、libavif、libwebp、minizip、zlib 及 FFmpeg 的 libavformat、libavcodec、libavutil、libswscale（MOV 解复用、HEVC 解码）。无需 ffmpeg 可执行文件或 FUSE。
 
 ```sh
 # 在仓库根目录运行。交叉编译时把 pkg-config 和头文件路径指向目标平台。
@@ -37,6 +37,6 @@ make -C unix GLES=1 DIRECT_PAK=1 USE_ALSA=0 check-pak
 make -C unix GLES=1 USE_ALSA=0 check-gles
 ```
 
-构建脚本使用 `GLES=1 DIRECT_PAK=1`，在当前目录生成 `仙剑98重置版.zip`。运行库目录需有 `libSDL3.so.0`、`art/*.so*`（所有需随包提供的目标动态库及其依赖）、`LICENSE-SDL.txt` 和 `licenses/`。发行者要核对目标系统库、第三方许可及相应源码要求。可用 `ART_LIBS`、`PAK_LIBS`、`MOVIE_LIBS` 指定链接参数。FFmpeg 源码树含通用的 config.h，交叉编译时建议使用已安装的头文件或用 `-idirafter`，避免遮住 Opus 的配置。
+构建脚本使用 `GLES=1 DIRECT_PAK=1`，在当前目录生成 `仙剑98重置版.zip`。运行库目录需有 `libSDL3.so.0`、`art/*.so*`（所有需随包提供的目标动态库及其依赖）、`LICENSE-SDL.txt` 和 `licenses/`。打包脚本仅剥离发行副本的符号，并检查 SDL3、主要编解码库及 minizip 的动态依赖文件名。发行者仍要核对目标系统库、第三方许可及相应源码要求。可用 `ART_LIBS`、`PAK_LIBS`、`MOVIE_LIBS` 指定链接参数。FFmpeg 源码树含通用的 config.h，交叉编译时建议使用已安装的头文件或用 `-idirafter`，避免遮住 Opus 的配置。
 
 仅直读构建使用 GNU ld 的 `--wrap`，将引擎的 `./pak/` 访问转到包内。动态库内部的文件操作不经过链接包装，因此给 FFmpeg 传入自定义 AVIO 流。新增资源读取方式时需检查 `unix/gles/pak.c` 的接口覆盖范围。详见 [GLES 适配和离屏测试](../gles/README.md)。

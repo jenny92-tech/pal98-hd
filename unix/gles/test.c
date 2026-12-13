@@ -15,6 +15,34 @@ static SDL_GPUShader *compile(const unsigned char *code, bool vertex)
    return esShader(&info);
 }
 
+static void testVideoBlit(void)
+{
+   SDL_GPUTexture *video = esTexture(1, 1, PAL_FRAME_TEXTURE);
+   SDL_GPUTexture *dst = esTexture(2, 2, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM);
+   Uint8 red[] = {255, 0, 0, 255}, packed[4], actual[16];
+   assert(SDL_ConvertPixels(1, 1, SDL_PIXELFORMAT_RGBA32, red, 4, PAL_FRAME_PIXELS, packed, 4));
+   SDL_GPUTextureRegion pixel = {.texture = video, .w = 1, .h = 1};
+   SDL_GPUTextureTransferInfo transfer = {.transfer_buffer = (void *)packed};
+   esUpload(&transfer, &pixel);
+   SDL_GPUBlitInfo blit = {0};
+   blit.source.texture = video;
+   blit.source.w = blit.source.h = 1;
+   blit.destination.texture = pixel.texture = dst;
+   blit.destination.w = blit.destination.h = pixel.w = pixel.h = 2;
+   transfer.transfer_buffer = (void *)actual;
+   for (int i = 0; i < 2; i++)
+   {
+      blit.filter = i ? SDL_GPU_FILTER_LINEAR : SDL_GPU_FILTER_NEAREST;
+      esBlit(&blit);
+      esDownload(&pixel, &transfer);
+      assert(glGetError() == GL_NO_ERROR);
+      for (int j = 0; j < 4; j++)
+         assert(!memcmp(actual + j * 4, red, 4));
+   }
+   esFreeTexture(video);
+   esFreeTexture(dst);
+}
+
 int main(void)
 {
    assert(SDL_Init(SDL_INIT_VIDEO));
@@ -28,6 +56,8 @@ int main(void)
       return 1;
    }
    printf("%s %s\n", glGetString(GL_VERSION), glGetString(GL_RENDERER));
+   testVideoBlit();
+   puts("video colors (nearest and linear) OK");
    int failures = 0;
    SDL_GPUGraphicsPipeline *palette = NULL, *hd = NULL;
    for (int i = 0; i < SDL_arraysize(esSources); i++)

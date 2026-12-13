@@ -34,6 +34,11 @@ touch "$root/data/second.pal98pak"
 if "$entry"; then exit 1; fi
 mkdir -p "$root/data/game/hd2d"
 touch "$root/data/game/sss.mkf" "$root/data/game/hd2d/glyphs.tsv"
+rm "$root/data/second.pal98pak" "$root/data/direct-save/ready"
+"$entry"
+test -f "$root/data/direct-save/ready"
+test ! -e "$root/data/game/loose"
+touch "$root/data/game/sdlpal.cfg" "$root/data/game/"{data,fbp,mgo,ball,f,fire,rgm,abc,map}.mkf
 PAL98PAK=stale PAL_DIRECT_PAK=stale "$entry"
 test -f "$root/data/game/loose"
 echo "PortMaster launcher OK"

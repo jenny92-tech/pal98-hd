@@ -7,12 +7,22 @@ exec 9>运行锁
 flock -n 9 || exit 1
 export LD_LIBRARY_PATH="$root/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 unset PAL98PAK PAL_DIRECT_PAK
-if [[ -f data/game/sss.mkf && -f data/game/hd2d/glyphs.tsv ]]; then
+shopt -s nullglob nocaseglob
+files=("$root"/data/*.pal98pak)
+# A partial loose install must not hide a usable archive. Without an
+# archive, keep supporting older loose installs that create their own cfg.
+loose_ready() {
+    [[ -f data/game/sss.mkf && -f data/game/hd2d/glyphs.tsv ]] || return 1
+    (( ${#files[@]} )) || return 0
+    local file
+    for file in sdlpal.cfg {data,fbp,mgo,ball,f,fire,rgm,abc,map}.mkf; do
+        [[ -f data/game/$file ]] || return 1
+    done
+}
+if loose_ready; then
     cd data/game
     exec "$root/sdlpal-direct" >> "$root/直读.log" 2>&1
 fi
-shopt -s nullglob nocaseglob
-files=("$root"/data/*.pal98pak)
 if [[ ${#files[@]} != 1 || ! -f "${files[0]}" ]]; then
     echo '请在 ports/pal98hd_linux/data/ 放入一份原始 .pal98pak，并保留原包。' | tee -a 直读.log >&2
     exit 1

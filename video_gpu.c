@@ -226,6 +226,9 @@ static SDL_GPUTexture *VIDEO_GPU_CreateTexture(SDL_GPUTextureFormat format, SDL_
 #include "video_gpu_hd_shaders.h"
 #ifdef PAL_UNIX_GLES
 #include "unix/gles/gles.inc"
+#else
+#define PAL_FRAME_TEXTURE SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM
+#define PAL_FRAME_PIXELS SDL_PIXELFORMAT_BGRA32
 #endif
 #include "video_gpu_hd.inc"
 
@@ -3242,7 +3245,7 @@ VIDEO_GPU_PresentSurface(
    {
       SDL_ReleaseGPUTexture(gGPU.pDevice, gGPU.pRGBTexture);
 
-      gGPU.pRGBTexture = VIDEO_GPU_CreateTexture(SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
+      gGPU.pRGBTexture = VIDEO_GPU_CreateTexture(PAL_FRAME_TEXTURE,
          SDL_GPU_TEXTUREUSAGE_SAMPLER, pSurface->w, pSurface->h);
       gGPU.uiRGBWidth = pSurface->w;
       gGPU.uiRGBHeight = pSurface->h;
@@ -3275,7 +3278,7 @@ VIDEO_GPU_PresentSurface(
    }
 
    SDL_ConvertPixels(pSurface->w, pSurface->h, pSurface->format, pSurface->pixels, pSurface->pitch,
-      SDL_PIXELFORMAT_BGRA32, pMapped, pSurface->w * 4);
+      PAL_FRAME_PIXELS, pMapped, pSurface->w * 4);
    SDL_UnmapGPUTransferBuffer(gGPU.pDevice, pBuffer);
 
    pCopyPass = SDL_BeginGPUCopyPass(VIDEO_GPU_Commands());
