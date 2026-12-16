@@ -46,6 +46,15 @@ static void testVideoBlit(void)
 
 int main(void)
 {
+   unsigned held = 0;
+   assert(!PAL_ExitChord(&held, SDL_GAMEPAD_BUTTON_BACK, true));
+   assert(!PAL_ExitChord(&held, SDL_GAMEPAD_BUTTON_BACK, false));
+   assert(!PAL_ExitChord(&held, SDL_GAMEPAD_BUTTON_START, true));
+   assert(!PAL_ExitChord(&held, SDL_GAMEPAD_BUTTON_SOUTH, true));
+   assert(PAL_ExitChord(&held, SDL_GAMEPAD_BUTTON_BACK, true));
+   assert(!PAL_ExitChord(&held, SDL_GAMEPAD_BUTTON_START, false));
+   assert(PAL_ExitChord(&held, SDL_GAMEPAD_BUTTON_START, true));
+
    for (unsigned flags = 0; flags < 4; flags++)
       for (unsigned button = 0; button < 256; button++)
       {

@@ -21,3 +21,13 @@ static inline unsigned PAL_HandheldButton(unsigned button, bool swapAB, bool swa
       return button ^ 1u;
    return button;
 }
+
+// Track event order even when a whole chord arrives in one SDL poll.
+static inline bool PAL_ExitChord(unsigned *held, unsigned button, bool down)
+{
+   unsigned bit = button == SDL_GAMEPAD_BUTTON_BACK ? 1u :
+                  button == SDL_GAMEPAD_BUTTON_START ? 2u : 0u;
+   if (!bit) return false;
+   *held = down ? (*held | bit) : (*held & ~bit);
+   return *held == 3;
+}
