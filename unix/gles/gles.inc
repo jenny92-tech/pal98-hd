@@ -32,7 +32,8 @@ struct SDL_GPUGraphicsPipeline
    GLuint id;
    int stride, count;
    bool blend;
-   SDL_GPUVertexAttribute attr[6];
+   // HD sprites use locations 0 through 6, including the map fill coordinates.
+   SDL_GPUVertexAttribute attr[7];
 };
 static struct
 {
@@ -237,7 +238,7 @@ static void esBind(SDL_GPUGraphicsPipeline *p)
    }
    else
       glDisable(GL_BLEND);
-   for (int i = p->count; i < 6; i++)
+   for (int i = p->count; i < (int)SDL_arraysize(p->attr); i++)
       glDisableVertexAttribArray(i);
 }
 

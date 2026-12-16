@@ -82,6 +82,24 @@ int main(void)
                                                                 : fullscreen_vert_spv,
                                    true);
       info.fragment_shader = compile(code, false);
+      // Linking alone misses a rejected HD instance layout during game startup.
+      SDL_GPUVertexAttribute attrs[7] = {0};
+      SDL_GPUVertexBufferDescription buffer = {.pitch = SDL_arraysize(attrs) * 4};
+      if (code == sprite_hd_frag_spv)
+      {
+         for (int j = 0; j < (int)SDL_arraysize(attrs); ++j)
+         {
+            attrs[j].location = j;
+            attrs[j].offset = j * 4;
+            attrs[j].format = j == 0 ? SDL_GPU_VERTEXELEMENTFORMAT_SHORT2
+                              : j == 3 ? SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4
+                                       : SDL_GPU_VERTEXELEMENTFORMAT_USHORT2;
+         }
+         info.vertex_input_state.vertex_buffer_descriptions = &buffer;
+         info.vertex_input_state.num_vertex_buffers = 1;
+         info.vertex_input_state.vertex_attributes = attrs;
+         info.vertex_input_state.num_vertex_attributes = SDL_arraysize(attrs);
+      }
       SDL_GPUGraphicsPipeline *p =
           info.vertex_shader && info.fragment_shader ? esPipeline(&info) : NULL;
       if (!p)
