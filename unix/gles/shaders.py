@@ -7,6 +7,9 @@ print('static const struct { const unsigned char *key; const char *src, *names[8
 for path in sorted(Path('shaders').glob('gpu*/*')):
     if path.suffix not in ('.vert', '.frag'):
         continue
+    # PAL_HD_UPSCALE is HarmonyOS-only. Its textureGather requires ES 3.1.
+    if path.name == 'sgsr.frag':
+        continue
     code = path.read_text()
     names = re.findall(r'binding = (\d+)\) uniform sampler2D (\w+)', code)
     code = code.replace('#version 450', '#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;')

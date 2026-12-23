@@ -5,6 +5,7 @@
 #define TerminateOnError(s) abort()
 #include "../../video_gpu_hd_shaders.h"
 #include "../../video_gpu_shaders.h"
+#include "../../video_gpu_upscale_shaders.h"
 #include "gles.inc"
 #include "handheld.h"
 SDL_Window *gpWindow;
@@ -86,15 +87,17 @@ int main(void)
       SDL_GPUColorTargetDescription target = {0};
       SDL_GPUGraphicsPipelineCreateInfo info = {0};
       info.target_info.color_target_descriptions = &target;
-      info.vertex_shader = compile(code == sprite_frag_spv      ? sprite_vert_spv
-                                   : code == sprite_hd_frag_spv ? sprite_hd_vert_spv
-                                                                : fullscreen_vert_spv,
+      bool glyph = code == glyph_edge_frag_spv;
+      bool hdSprite = code == sprite_hd_frag_spv || glyph;
+      info.vertex_shader = compile(code == sprite_frag_spv ? sprite_vert_spv
+                                   : hdSprite                ? sprite_hd_vert_spv
+                                                           : fullscreen_vert_spv,
                                    true);
       info.fragment_shader = compile(code, false);
       // Linking alone misses a rejected HD instance layout during game startup.
       SDL_GPUVertexAttribute attrs[7] = {0};
       SDL_GPUVertexBufferDescription buffer = {.pitch = SDL_arraysize(attrs) * 4};
-      if (code == sprite_hd_frag_spv)
+      if (hdSprite)
       {
          for (int j = 0; j < (int)SDL_arraysize(attrs); ++j)
          {
@@ -109,10 +112,24 @@ int main(void)
          info.vertex_input_state.vertex_attributes = attrs;
          info.vertex_input_state.num_vertex_attributes = SDL_arraysize(attrs);
       }
+      if (glyph)
+      {
+         target.blend_state.enable_blend = true;
+         target.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+         target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+      }
       SDL_GPUGraphicsPipeline *p =
           info.vertex_shader && info.fragment_shader ? esPipeline(&info) : NULL;
       if (!p)
          failures++;
+      else if (glyph)
+      {
+         esBind(p);
+         GLint src, dst;
+         glGetIntegerv(GL_BLEND_SRC_ALPHA, &src);
+         glGetIntegerv(GL_BLEND_DST_ALPHA, &dst);
+         assert(glIsEnabled(GL_BLEND) && src == GL_ZERO && dst == GL_ONE);
+      }
       if (code == palette_frag_spv)
          palette = p;
       if (code == present_hd_frag_spv)

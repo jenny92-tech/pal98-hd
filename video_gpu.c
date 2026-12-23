@@ -34,7 +34,7 @@
 // difference is logged as [GPUVERIFY]. Use it after changing any drawing code.
 //
 // The shaders are compiled to SPIR-V, MSL and, on Windows, DXIL, so SDL_GPU can pick any of
-// its backends; on Windows it tries Vulkan before Direct3D 12. When none is usable
+// its backends; on Windows it tries Direct3D 12 before Vulkan. When none is usable
 // VIDEO_GPU_Init() fails and video.c falls back to software drawing and the SDL renderer.
 //
 
@@ -94,6 +94,7 @@ typedef struct tagGPUSURFACE
    SDL_Surface          *pSurface;
    SDL_GPUTexture       *pTexture;
    SDL_GPUTexture       *pHD;      // 高清副本（RGBA，放大 gHD.iScale 倍），高清层关闭时为 NULL
+   BOOL                  fScene;   // 内容是地图场景（上面可以浮着小菜单、对话框），上屏时才打场景灯光；整屏图盖上去就不是了
    struct tagGPUSURFACE *pNext;
 } GPUSURFACE;
 
@@ -226,7 +227,13 @@ static SDL_GPUGraphicsPipeline *VIDEO_GPU_CreatePipeline(SDL_GPUShader *pFragmen
 static SDL_GPUTexture *VIDEO_GPU_CreateTexture(SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage,
    Uint32 uiWidth, Uint32 uiHeight);
 
+static GPUSURFACE *VIDEO_GPU_FindSurface(SDL_Surface *pSurface);
+
 #include "video_gpu_hd_shaders.h"
+#ifdef PAL_HAS_HD_PACK
+# include "video_gpu_hd_dxil.h"      // win32/build_deps.ps1 从 shaders/gpu_hd/dxil/*.hlsl 编出来，不进仓库
+#endif
+#include "video_gpu_upscale_shaders.h"
 #ifdef PAL_UNIX_GLES
 #include "unix/gles/gles.inc"
 static bool fullLighting;
@@ -1052,6 +1059,7 @@ VIDEO_GPU_WriteImage(
    pCopyPass = SDL_BeginGPUCopyPass(VIDEO_GPU_Commands());
    VIDEO_GPU_UploadRegion(pCopyPass, gGPU.pRing, uiOffset, pEntry->pTexture, 0, 0, pSurface->w, pSurface->h);
    SDL_EndGPUCopyPass(pCopyPass);
+   pEntry->fScene = FALSE;
 
    if (gHD.iScale)
    {
@@ -1176,7 +1184,9 @@ VIDEO_GPU_AddInstance(
    {
       GPUHDINSTANCE *pHD = &gHD.pInstances[gGPU.nInstances - 1];
       memcpy(pHD, pInstance, offsetof(GPUHDINSTANCE, hd));
-      pHD->hd = gHD.fPending ? gHD.bPending : 0;
+      gHD.rgSub[gGPU.nInstances - 1][0] = (Sint8)gHD.iSubX;
+      gHD.rgSub[gGPU.nInstances - 1][1] = (Sint8)gHD.iSubY;
+      pHD->hd = gHD.fPending ? (Uint8)(gHD.bPending | (gHD.bPending == 1 && gHD.fPendingSoft ? 64 : 0)) : 0;
       pHD->hdX = gHD.fPending ? gHD.wPendingX : 0;
       pHD->hdY = gHD.fPending ? gHD.wPendingY : 0;
       pHD->padX = fPad ? gHD.wPendingPadX : 0;
@@ -1277,7 +1287,10 @@ VIDEO_GPU_EndPartialImage(
 
 --*/
 {
-   VIDEO_GPU_AddInstance(VIDEO_GPU_FindSurface(pSurface), x, y, PARTIAL_WIDTH, PARTIAL_HEIGHT, 0, 0, kGPUDrawNormal, 0, 0);
+   GPUSURFACE *pTarget = VIDEO_GPU_FindSurface(pSurface);
+
+   VIDEO_GPU_AddInstance(pTarget, x, y, PARTIAL_WIDTH, PARTIAL_HEIGHT, 0, 0, kGPUDrawNormal, 0, 0);
+   pTarget->fScene = FALSE;      // 过场动画的一帧，不是地图场景
 
    //
    // The next image goes to the same part of the atlas.
@@ -1889,6 +1902,7 @@ VIDEO_GPU_Fill(
    if (pRect == NULL)
    {
       VIDEO_GPU_AddInstance(pTarget, 0, 0, pDst->w, pDst->h, 0, 0, kGPUDrawFill, 0, bColor);
+      pTarget->fScene = FALSE;
    }
    else if (pRect->w > 0 && pRect->h > 0)
    {
@@ -1990,6 +2004,10 @@ VIDEO_GPU_Blit(
       {
          VIDEO_GPU_HDCopy(pSource->pHD, &area, pTarget->pHD, &position);
       }
+      if (area.w == pDst->w && area.h == pDst->h)
+      {
+         pTarget->fScene = pSource->fScene;
+      }
    }
 
    return !gGPU.fVerify;
@@ -2046,6 +2064,7 @@ VIDEO_GPU_ShiftBackground(
    VIDEO_GPU_FlushBatch();
 
    SDL_zero(params);
+   pTarget->fScene = pSource->fScene;
    params.mode = kEffectShiftBackground;
    params.shift = iShift;
    VIDEO_GPU_RunEffect(pTarget, pSource->pTexture, pSource->pTexture, &params);
@@ -2136,6 +2155,7 @@ VIDEO_GPU_CrossFadeStep(
    VIDEO_GPU_CopyToScratch(pTarget, NULL);
 
    SDL_zero(params);
+   pTarget->fScene = pSource->fScene;      // 过渡一开始就按要变成的画面算
    params.mode = kEffectCrossFade;
    params.phase = iPhase;
    params.pitch = pDst->pitch;
@@ -2169,6 +2189,7 @@ VIDEO_GPU_SwitchStep(
    VIDEO_GPU_FlushBatch();
 
    SDL_zero(params);
+   pTarget->fScene = pSource->fScene;
    params.mode = kEffectSwitch;
    params.phase = iPhase;
    params.pitch = pDst->pitch;
@@ -2539,6 +2560,10 @@ VIDEO_GPU_WriteScreen(
    {
       VIDEO_GPU_HDCopy(pEntry->pHD, &area, gHD.pIndex, &position);
    }
+   if (area.w == SCREEN_WIDTH && area.h == SCREEN_HEIGHT)
+   {
+      gHDMap.fSceneShown = pEntry->fScene;
+   }
 
    if (gGPU.fVerify)
    {
@@ -2776,6 +2801,10 @@ VIDEO_GPU_Display(
    {
       // 复古 CRT 滤镜已画好
    }
+   else if (VIDEO_GPU_HDUpscale(pCommands, pSwapchain, &viewport, pImage, uiImageWidth, uiImageHeight))
+   {
+      // 高清画面按屏幕的物理像素重建好了
+   }
    else if (gGPU.iFilter != kFilterNone)
    {
       //
@@ -2856,7 +2885,11 @@ VIDEO_GPU_Display(
       SDL_BlitGPUTexture(pCommands, &blit);
    }
 
+#if defined(PAL_OHOS_MOUSE) && PAL_OHOS_MOUSE
+   if (gGPU.pOverlayTexture != NULL && UTIL_OHOSTouchUI())   // 鸿蒙 PC：没摸过触摸屏就不画触屏菜单钮
+#else
    if (gGPU.pOverlayTexture != NULL)
+#endif
    {
       SDL_PushGPUFragmentUniformData(pCommands, 0, &gGPU.flOverlayAlpha, sizeof(gGPU.flOverlayAlpha));
       VIDEO_GPU_DrawFullscreen(pCommands, pSwapchain, &viewport, FALSE, gGPU.pOverlayPipeline,
@@ -3532,7 +3565,8 @@ VIDEO_GPU_Init(
 #if defined(_DEBUG) || defined(DEBUG)
    const bool fDebug = true;
 #else
-   const bool fDebug = false;
+   const char *pszDebug = SDL_getenv("SDLPAL_GPU_DEBUG");      // =1：SDL 检查每次 GPU 调用，不合规就断言（改了 GPU 代码要跑一遍）
+   const bool  fDebug = (pszDebug != NULL && pszDebug[0] != '\0' && pszDebug[0] != '0');
 #endif
 
 #ifdef PAL_UNIX_GLES
@@ -3789,6 +3823,109 @@ VIDEO_GPU_ClaimWindow(
    return TRUE;
 }
 
+int
+VIDEO_GPU_CanvasSurfaces(
+   VOID
+)
+/*++
+  现在有几个画布大小的表面（gpScreen、gpScreenBak 算两个）。
+--*/
+{
+   const GPUSURFACE *p;
+   int               n = 0;
+   for (p = gGPU.pSurfaces; p != NULL; p = p->pNext)
+   {
+      if (VIDEO_GPU_IsScreenSized(p)) n++;
+   }
+   return n;
+}
+
+BOOL
+VIDEO_GPU_ResizeCanvas(
+   int             iWidth,
+   int             iHeight
+)
+/*++
+  把画布大小的纹理都换成 iWidth x iHeight 的（g_iCanvasW / H 还是旧值，由调用方随后改）。
+  先全部建好再换，任何一个建不出来就原样不动、返回 FALSE。
+--*/
+{
+   const SDL_GPUTextureUsageFlags  read = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+   const SDL_GPUTextureUsageFlags  draw = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+   const int                       s = gHD.iScale, n = iWidth * iHeight;
+   SDL_GPUTransferBufferCreateInfo transfer;
+   SDL_GPUTransferBuffer          *pDownload;
+   BYTE                           *pIndex, *pBlack;
+   SDL_Surface                    *pUI = NULL;
+   struct { SDL_GPUTexture **pp; SDL_GPUTexture *pNew; SDL_GPUTextureFormat format; SDL_GPUTextureUsageFlags usage; int scale; } t[] =
+   {
+      { &gGPU.pScratch,       NULL, SDL_GPU_TEXTUREFORMAT_R8_UNORM,       read, 1 },
+      { &gGPU.pIndexTexture,  NULL, SDL_GPU_TEXTUREFORMAT_R8_UNORM,       read, 1 },
+      { &gGPU.pScreenTexture, NULL, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, draw, 1 },
+      { &gHD.pScratch,        NULL, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, read, s },
+      { &gHD.pIndex,          NULL, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, draw, s },
+      { &gHD.pScreen,         NULL, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, draw, s },
+      { &gHD.pGBuf,           NULL, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, draw, s },
+      { &gHDUI.pTex,          NULL, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, read, s },
+   };
+   const int                       nTex = sizeof(t) / sizeof(t[0]);
+   BOOL                            fOK = TRUE;
+   int                             i;
+
+   VIDEO_GPU_FlushBatch();
+
+   SDL_zero(transfer);
+   transfer.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+   transfer.size = n + n * 4;
+   pDownload = SDL_CreateGPUTransferBuffer(gGPU.pDevice, &transfer);
+   pIndex = (BYTE *)SDL_calloc(n, 1);
+   pBlack = (BYTE *)SDL_calloc(n, 1);
+   fOK = pDownload != NULL && pIndex != NULL && pBlack != NULL;
+   for (i = 0; i < nTex && fOK; i++)
+   {
+      if (*t[i].pp == NULL || t[i].scale == 0) continue;      // 高清层关着
+      t[i].pNew = VIDEO_GPU_CreateTexture(t[i].format, t[i].usage, iWidth * t[i].scale, iHeight * t[i].scale);
+      fOK = (t[i].pNew != NULL);
+   }
+   if (fOK && gHDUI.pSurf != NULL)
+   {
+      pUI = SDL_CreateSurface(iWidth * s, iHeight * s, SDL_PIXELFORMAT_RGBA32);
+      fOK = (pUI != NULL);
+   }
+   if (!fOK)
+   {
+      for (i = 0; i < nTex; i++) if (t[i].pNew != NULL) SDL_ReleaseGPUTexture(gGPU.pDevice, t[i].pNew);
+      if (pDownload != NULL) SDL_ReleaseGPUTransferBuffer(gGPU.pDevice, pDownload);
+      SDL_free(pIndex);
+      SDL_free(pBlack);
+      return FALSE;
+   }
+
+   for (i = 0; i < nTex; i++)
+   {
+      if (t[i].pNew == NULL) continue;
+      SDL_ReleaseGPUTexture(gGPU.pDevice, *t[i].pp);
+      *t[i].pp = t[i].pNew;
+   }
+   SDL_ReleaseGPUTransferBuffer(gGPU.pDevice, gGPU.pDownload);
+   gGPU.pDownload = pDownload;
+   SDL_free(gGPU.pExpectedIndex);
+   SDL_free(gGPU.pExpectedBlack);
+   gGPU.pExpectedIndex = pIndex;
+   gGPU.pExpectedBlack = pBlack;
+   gGPU.nBlackBand = 0;
+   if (pUI != NULL)
+   {
+      SDL_SetSurfaceBlendMode(pUI, SDL_BLENDMODE_NONE);
+      SDL_FillSurfaceRect(pUI, NULL, 0);
+      SDL_DestroySurface(gHDUI.pSurf);
+      gHDUI.pSurf = pUI;
+      gHDUI.fUsed = FALSE;
+   }
+   gHDMap.gbufMap = -1;               // 法线深度按新视口重拼
+   return TRUE;
+}
+
 VOID
 VIDEO_GPU_Shutdown(
    VOID
@@ -3911,6 +4048,8 @@ VIDEO_GPU_SetOverlay(
       return;
    }
 
+   if (gGPU.pOverlayPipeline != NULL) SDL_ReleaseGPUGraphicsPipeline(gGPU.pDevice, gGPU.pOverlayPipeline);   // 画布变了会再来一次
+   if (gGPU.pOverlayTexture != NULL) SDL_ReleaseGPUTexture(gGPU.pDevice, gGPU.pOverlayTexture);
    gGPU.pOverlayPipeline = VIDEO_GPU_CreatePipeline(VIDEO_GPU_FRAGMENT(overlay_frag, 1, 1),
       SDL_GetGPUSwapchainTextureFormat(gGPU.pDevice, gGPU.pWindow), TRUE);
    gGPU.pOverlayTexture = VIDEO_GPU_CreateTexture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,

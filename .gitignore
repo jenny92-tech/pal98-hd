@@ -284,3 +284,6 @@ emscripten/*.cpp
 *.DS_Store
 /unix/sdlpal-gles
 /unix/sdlpal-direct
+
+# win32/build_deps.ps1 的产物
+win32/deps/

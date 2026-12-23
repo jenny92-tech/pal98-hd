@@ -31,7 +31,7 @@ struct SDL_GPUGraphicsPipeline
 {
    GLuint id;
    int stride, count;
-   bool blend;
+   bool blend, preserveAlpha;
    // HD sprites use locations 0 through 6, including the map fill coordinates.
    SDL_GPUVertexAttribute attr[7];
 };
@@ -217,7 +217,11 @@ static SDL_GPUGraphicsPipeline *esPipeline(const SDL_GPUGraphicsPipelineCreateIn
       if (block != GL_INVALID_INDEX)
          glUniformBlockBinding(p->id, block, i);
    }
-   p->blend = info->target_info.color_target_descriptions[0].blend_state.enable_blend;
+   const SDL_GPUColorTargetBlendState *blend = &info->target_info.color_target_descriptions[0].blend_state;
+   p->blend = blend->enable_blend;
+   // Glyph edges blend RGB but keep the HD surface's source tag in alpha.
+   p->preserveAlpha = blend->src_alpha_blendfactor == SDL_GPU_BLENDFACTOR_ZERO &&
+                      blend->dst_alpha_blendfactor == SDL_GPU_BLENDFACTOR_ONE;
    p->count = info->vertex_input_state.num_vertex_attributes;
    if (p->count)
    {
@@ -234,7 +238,9 @@ static void esBind(SDL_GPUGraphicsPipeline *p)
    if (p->blend)
    {
       glEnable(GL_BLEND);
-      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+      glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA,
+                          p->preserveAlpha ? GL_ZERO : GL_ONE,
+                          p->preserveAlpha ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
    }
    else
       glDisable(GL_BLEND);
